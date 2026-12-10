@@ -356,8 +356,10 @@ main (int argc, char *argv[])
                     out[i].m_energy_error =
                         std::abs(ke + ki + state.m_loss - state.m_energy) /
                         amrex::max(state.m_energy + std::abs(state.m_loss), .001);
-                    out[i].m_angle_error =
-                        e2 > 0 ? std::abs(double(ez) / std::sqrt(e2) - state.m_cosine) : 0;
+                    // A scattering angle exists only if both momenta define directions.
+                    if (u > 0 && e2 > 0) {
+                        out[i].m_angle_error = std::abs(double(ez) / std::sqrt(e2) - state.m_cosine);
+                    }
                     if (state.m_deflection > 0 && state.m_deflection < 2) {
                         double const expected = state.m_deflection * (2 - state.m_deflection);
                         out[i].m_angle_error = amrex::max(out[i].m_angle_error,
