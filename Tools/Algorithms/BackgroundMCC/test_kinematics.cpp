@@ -6,6 +6,7 @@
  */
 #include "Particles/Collision/BackgroundMCC/BackgroundMCCElasticKinematics.H"
 #include "Particles/Collision/BackgroundMCC/BackgroundMCCIonizationKinematics.H"
+#include "Particles/Collision/BackgroundMCC/BackgroundMCCUtils.H"
 
 #include <AMReX.H>
 #include <AMReX_Gpu.H>
@@ -38,6 +39,72 @@ namespace
         auto const c2 = static_cast<long double>(PhysConst::c2_v<double>);
         return mass * u2 / ((std::sqrt(1 + u2 / c2) + 1) * PhysConst::q_e_v<double>);
     }
+    void checkNeutralFrame ()
+    {
+        // Collinear boosts subtract rapidities exactly. Include a co-moving pair,
+        // opposing velocities and a relativistic electron on a moving molecule.
+        constexpr int count = 5;
+        amrex::GpuArray<double, count> const electron{0.0, 1.e-6, 8.e-7, 1.0, 8.0};
+        amrex::GpuArray<double, count> const neutral{0.0, 1.e-6, -2.e-6, 0.0, 3.e-6};
+        amrex::Gpu::DeviceVector<double> result(2 * count);
+        auto* values = result.data();
+        amrex::ParallelFor(count, [=] AMREX_GPU_DEVICE (int i) noexcept {
+            constexpr double c = PhysConst::c_v<double>;
+            amrex::ParticleReal speed;
+            BackgroundMCCUtils::getElectronNeutralCollisionParameters(
+                {0, 0, c * std::sinh(electron[i])}, {0, 0, c * std::tanh(neutral[i])},
+                PhysConst::m_e_v<double>, values[2*i], speed);
+            values[2*i+1] = speed;
+        });
+        amrex::Vector<double> host(result.size());
+        amrex::Gpu::copy(amrex::Gpu::deviceToHost, result.begin(), result.end(), host.begin());
+        constexpr double rest = PhysConst::m_e_v<double> * PhysConst::c2_v<double>
+                                / PhysConst::q_e_v<double>;
+        for (int i = 0; i < count; ++i) {
+            double const rapidity = electron[i] - neutral[i];
+            double const energy = 2 * rest * std::pow(std::sinh(rapidity / 2), 2);
+            double const speed = PhysConst::c_v<double> * std::abs(std::tanh(rapidity));
+            AMREX_ALWAYS_ASSERT(std::abs(host[2*i] - energy) < 1.e-24 + 2.e-13 * energy);
+            AMREX_ALWAYS_ASSERT(std::abs(host[2*i+1] - speed) < 1.e-10 +
+                8 * std::numeric_limits<amrex::ParticleReal>::epsilon() * speed);
+        }
+    }
+
+    void checkSuperelasticAtRest ()
+    {
+        constexpr int count = 16384;
+        constexpr double me = PhysConst::m_e_v<double>;
+        constexpr double mass = 28.0134 * PhysConst::m_u_v<double>;
+        constexpr double release = 0.005;
+        amrex::Gpu::DeviceVector<amrex::ParticleReal> result(3 * count);
+        auto* values = result.data();
+        amrex::ParallelForRNG(count, [=] AMREX_GPU_DEVICE
+            (int i, amrex::RandomEngine const& engine) noexcept {
+                amrex::ParticleReal nx, ny, nz;
+                // Fix the conditional table angle. An electron at rest has no incident axis.
+                bool const valid = BackgroundMCCElasticKinematics::computeRotation(
+                    0, 0, 0, 0, 0, 0, me, mass, -release, 1, engine,
+                    values[3*i], values[3*i+1], values[3*i+2], nx, ny, nz, 0);
+                if (!valid) { values[3*i] = std::numeric_limits<amrex::ParticleReal>::quiet_NaN(); }
+            });
+        amrex::Vector<amrex::ParticleReal> host(result.size());
+        amrex::Gpu::copy(amrex::Gpu::deviceToHost, result.begin(), result.end(), host.begin());
+        // Two-body decay of a system initially at rest, with final target mass M-Q/c².
+        double const mass_loss = release * PhysConst::q_e_v<double> / PhysConst::c2_v<double>;
+        double const exact = release * (mass - 0.5 * mass_loss) / (mass + me);
+        double first = 0, second = 0;
+        for (int i = 0; i < count; ++i) {
+            auto const* u = host.data() + 3*i;
+            AMREX_ALWAYS_ASSERT(std::abs(kineticEnergy(u, me) - exact) <
+                16 * std::numeric_limits<amrex::ParticleReal>::epsilon() * exact);
+            double const mu = u[2] / std::hypot(double(u[0]), double(u[1]), double(u[2]));
+            first += mu;
+            second += mu * mu;
+        }
+        // Uniform cos(theta) on [-1,1], with eight standard errors for each moment.
+        AMREX_ALWAYS_ASSERT(std::abs(first / count) < 8 * std::sqrt(1.0 / (3 * count)));
+        AMREX_ALWAYS_ASSERT(std::abs(second / count - 1.0/3) < 8 * std::sqrt(4.0 / (45 * count)));
+    }
 } // namespace
 
 int
@@ -45,6 +112,8 @@ main (int argc, char* argv[])
 {
     amrex::Initialize(argc, argv);
     {
+        checkNeutralFrame();
+        checkSuperelasticAtRest();
         constexpr double me = PhysConst::m_e_v<double>;
         constexpr double c2 = PhysConst::c2_v<double>;
         constexpr double qe = PhysConst::q_e_v<double>;

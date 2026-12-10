@@ -74,10 +74,14 @@ namespace BackgroundMCCElasticKinematics
         Vector3 const axis = norm > 0 ? scale(incoming, 1 / norm) : Vector3{0, 0, 1};
         Vector3 transverse1, transverse2;
         transverseDirections(axis, transverse1, transverse2);
+        // With no incident momentum the sampled channel still fixes the energy release.
+        // Its outgoing direction must be isotropic, independently of the channel draw.
+        double const outgoing_deflection = norm == 0 ? 2.0 * amrex::Random(engine) : deflection;
+        double const outgoing_cosine = norm == 0 ? 1.0 - outgoing_deflection : cosine;
         auto const direction =
-            directionFromPolarAngle(axis, transverse1, transverse2, cosine,
+            directionFromPolarAngle(axis, transverse1, transverse2, outgoing_cosine,
                                     2 * MathConst::pi_v<double> * amrex::Random(engine),
-                                    deflection);
+                                    outgoing_deflection);
         auto const electron_pc = scale(direction, std::sqrt(outgoing * (outgoing + 2 * m)));
         auto const recoil_pc = subtract(scale(axis, p), electron_pc);
         auto const electron_lab = boostToLab(scale(electron_pc, c / m), velocity, gamma, boost);

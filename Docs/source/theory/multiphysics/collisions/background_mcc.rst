@@ -31,53 +31,33 @@ Maxwellian distribution. WarpX particle momentum components are normalized
 momenta, or proper velocities,
 :math:`\boldsymbol{u}=\gamma\boldsymbol{v}`.
 
-For electron projectiles, Background MCC uses the fast approximate relative
-proper velocity
+For electron projectiles, WarpX transforms the electron proper velocity into
+the rest frame of the sampled neutral. Writing :math:`\gamma_n` for the
+neutral Lorentz factor and :math:`\gamma_e` for the laboratory electron Lorentz
+factor gives
 
-    .. math::
+.. math::
 
-       \widetilde{\boldsymbol{u}}
-       = \boldsymbol{u}_e-\boldsymbol{V}_n,
-       \qquad
-       \widetilde{\gamma}
-       = \sqrt{1+\frac{\widetilde{u}^2}{c^2}}.
+   \boldsymbol{u}'=\boldsymbol{u}_e+
+      \left[\frac{\gamma_n^2}{\gamma_n+1}
+                  \frac{\boldsymbol{V}_n\cdot\boldsymbol{u}_e}{c^2}
+              -\gamma_n\gamma_e\right]\boldsymbol{V}_n,
+   \qquad \gamma'=\sqrt{1+|\boldsymbol{u}'|^2/c^2}.
 
-This subtraction is exact to leading order when the electron is
-non-relativistic, because :math:`\boldsymbol{u}_e\simeq\boldsymbol{v}_e`, and
-is exact for a stationary neutral at any electron energy. When the electron is
-relativistic, the neglected correction due to neutral motion has relative size
-of order :math:`V_n/c`, which is negligible for a classical gas. This
-approximation is specific to relativistic electrons colliding with
-non-relativistic neutrals; it is not a general relativistic relative-velocity
-formula.
+The cross-section lookup energy in electronvolts and the ordinary relative
+speed follow from the same proper velocity:
 
-The cross-section lookup energy and physical collision-rate speed are
+.. math::
 
-    .. math::
+   E_{\mathrm{lookup}}=\frac{m_e |\boldsymbol{u}'|^2}{e(\gamma'+1)},
+   \qquad g_{\mathrm{coll}}=\frac{|\boldsymbol{u}'|}{\gamma'}.
 
-       E_{\mathrm{lookup}}
-       = \frac{m_e\widetilde{u}^2}
-              {e(\widetilde{\gamma}+1)},
-       \qquad
-       g_{\mathrm{coll}}
-       = \frac{\lvert\widetilde{\boldsymbol{u}}\rvert}
-              {\widetilde{\gamma}},
-
-where :math:`E_{\mathrm{lookup}}` is in electronvolts. In the
-stationary-neutral limit, :math:`g_{\mathrm{coll}}` is the ordinary electron
-speed, not the stored proper speed :math:`\lvert\boldsymbol{u}_e\rvert`.
-
-The lookup energy approximates the electron kinetic energy in the neutral rest
-frame. For an electron incident on an atomic or molecular neutral, its
-difference from the total center-of-momentum kinetic energy is of relative
-order :math:`m_e/M` until extreme relativistic energies. WarpX therefore does
-not distinguish these two energies for cross-section lookup in this model.
-Using ``ParticleUtils::getCollisionEnergy()`` would evaluate the exact two-body
-center-of-momentum energy and add another square root without a useful increase
-in accuracy. A full three-vector Lorentz transformation is likewise not needed.
-
-Thus, the frequency for process :math:`i` is
-:math:`\nu_i=n_n\sigma_i(E_{\mathrm{lookup}})g_{\mathrm{coll}}`.
+The energy expression retains precision for slow electrons. For a stationary
+neutral, the calculation uses the incoming proper velocity directly. The
+classical thermal-background model uses
+:math:`\nu_i=n_n\sigma_i(E_{\mathrm{lookup}})g_{\mathrm{coll}}` for process
+:math:`i`. The translational velocity distribution and the lab-time rate
+prescription assume non-relativistic neutrals.
 
 All configured processes, including impact ionization and attachment, compete
 in one draw. A particle therefore undergoes at most one accepted process in

@@ -47,13 +47,13 @@ There is no fictitious extension to :math:`c\sigma_{\rm last}` beyond the
 supported domain. Unmarked legacy constant-extrapolation tables retain that
 bound where appropriate.
 
-The target translational velocity is sampled from the prescribed Maxwellian.
-The existing electron MCC rate evaluation uses its inexpensive relative
-proper-velocity approximation; see :ref:`multiphysics-collisions-mcc` for its
-stationary-target exactness and moving-target error. The signed recoil update
-below boosts explicitly to and from the chosen neutral rest frame. These two
-steps should not be described as one exact relativistic rate integration over
-a moving gas.
+WarpX samples the neutral translational velocity from the prescribed
+Maxwellian. Both the rotational rate lookup and the recoil calculation use
+the electron momentum in that neutral's rest frame. The classical
+thermal-background rate prescription is described in :ref:`multiphysics-collisions-mcc`.
+At zero relative momentum, a superelastic event releases the sampled level
+spacing and emits the electron isotropically in the neutral frame. The
+emission direction is independent of the sampled rotational channel.
 
 A preselected particle receives at most one accepted channel per collision
 substep. Timestep/subcycle convergence remains necessary when the optical

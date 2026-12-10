@@ -1387,6 +1387,8 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
 
     auto const m = m_mass1;
     auto const M = m_background_mass;
+    auto const thermal_speed = background_temperature_is_constant
+        ? sqrt(PhysConst::kb * background_temperature / M) : 0.0_prt;
     auto const electron_threshold_mass_factor =
         1.0 + static_cast<double>(m) / static_cast<double>(M);
     auto const inverse_two_target_rest_energy =
@@ -1467,7 +1469,8 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
             amrex::ParticleReal ua_z = 0.0_prt;
             if (T_a > 0.0_prt)
             {
-                auto const vel_std = sqrt(PhysConst::kb*T_a/M);
+                auto const vel_std = background_temperature_is_constant
+                    ? thermal_speed : sqrt(PhysConst::kb * T_a / M);
                 ua_x = vel_std*amrex::RandomNormal(0_prt, 1.0_prt, engine);
                 ua_y = vel_std*amrex::RandomNormal(0_prt, 1.0_prt, engine);
                 ua_z = vel_std*amrex::RandomNormal(0_prt, 1.0_prt, engine);
@@ -1475,22 +1478,11 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
 
             amrex::ParticleReal E_coll;
             amrex::ParticleReal v_coll;
-            double rotation_energy = 0;
-            if (rotation.enabled() || spectator.enabled() || use_reciprocal) {
-                using namespace BackgroundMCCKinematics;
-                Vector3 const velocity{ua_x, ua_y, ua_z};
-                double const gamma =
-                    1 / std::sqrt(1 - dot(velocity, velocity) / PhysConst::c2_v<double>);
-                double const boost = gamma * gamma / ((gamma + 1) * PhysConst::c2_v<double>);
-                auto const relative = boostToRest({ux[ip], uy[ip], uz[ip]}, velocity, gamma, boost);
-                rotation_energy = kineticEnergyFromProperVelocity(relative, m);
-                E_coll = static_cast<amrex::ParticleReal>(rotation_energy);
-                double const u2 = dot(relative, relative);
-                v_coll = static_cast<amrex::ParticleReal>(
-                    std::sqrt(u2 / (1 + u2 / PhysConst::c2_v<double>)));
-            } else if (use_relativistic_electron_kinematics) {
+            double electron_energy = 0;
+            if (use_relativistic_electron_kinematics) {
                 BackgroundMCCUtils::getElectronNeutralCollisionParameters(
-                    ux[ip], uy[ip], uz[ip], ua_x, ua_y, ua_z, m, E_coll, v_coll);
+                    {ux[ip], uy[ip], uz[ip]}, {ua_x, ua_y, ua_z}, m, electron_energy, v_coll);
+                E_coll = static_cast<amrex::ParticleReal>(electron_energy);
             } else {
                 const amrex::ParticleReal vx = ux[ip] - ua_x;
                 const amrex::ParticleReal vy = uy[ip] - ua_y;
@@ -1508,7 +1500,7 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
                 return;
             }
             double const checked_energy =
-                use_reciprocal ? rotation_energy : double(E_coll);
+                use_reciprocal ? electron_energy : double(E_coll);
             constexpr double range_tolerance =
                 8 * std::numeric_limits<amrex::ParticleReal>::epsilon();
             if (!(checked_energy >= minimum_energy * (1 - range_tolerance) &&
@@ -1526,7 +1518,7 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
             // Construction permits only one rotational family per MCC object.
             if constexpr (!use_reciprocal) {
                 if ((rotation.enabled() && !rotation.inRange(E_coll)) ||
-                    (spectator.enabled() && !spectator.inRange(rotation_energy))) {
+                    (spectator.enabled() && !spectator.inRange(electron_energy))) {
 #ifdef AMREX_USE_GPU
                     amrex::Gpu::Atomic::Max(runtime_error, 4);
 #else
@@ -1536,24 +1528,26 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
                     return;
                 }
                 rotational_interpolation = rotation.interpolate(E_coll);
-                rotational_interpolation.m_energy = rotation_energy;
+                rotational_interpolation.m_energy = electron_energy;
             }
             auto const reciprocal_interpolation =
-                use_reciprocal ? reciprocal.interpolate(rotation_energy)
+                use_reciprocal ? reciprocal.interpolate(electron_energy)
                                : BackgroundMCCReciprocalRotation::Executor::
                                      Interpolation{};
 
             double total_cross_section = 0.0;
-            auto const interpolation = process_selector.interpolate(E_coll);
-            if (process_selector.enabled())
-            {
-                total_cross_section = interpolation.m_total;
-            }
-            else
-            {
-                for (int i = 0; i < process_count; ++i)
-                {
-                    total_cross_section += processes[i].getCrossSection(E_coll);
+            BackgroundMCCProcessSelector::Executor::Interpolation interpolation{};
+            // The reciprocal family replaces its elastic cross section with a rate.
+            // When it is the only process, the ordinary selector contains only zeros.
+            bool const only_reciprocal = use_reciprocal && process_count == 1;
+            if (!only_reciprocal) {
+                if (process_selector.enabled()) {
+                    interpolation = process_selector.interpolate(E_coll);
+                    total_cross_section = interpolation.m_total;
+                } else {
+                    for (int i = 0; i < process_count; ++i) {
+                        total_cross_section += processes[i].getCrossSection(E_coll);
+                    }
                 }
             }
 
@@ -1600,7 +1594,7 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
             // channel. The cached interval avoids a second energy bisection.
             Rate const rate_draw = (process_draw / acceptance) * total_rate;
             bool const reciprocal_event =
-                use_reciprocal && rate_draw < family_rate;
+                use_reciprocal && (only_reciprocal || rate_draw < family_rate);
             bool const integral_rotation =
                 !use_reciprocal && rotation.enabled() &&
                 rate_draw < rotational_interpolation.m_rate;
@@ -1680,7 +1674,7 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
                     // A zero relative momentum has no incident axis. Superelastic
                     // emission then uses the rotationally invariant angular limit.
                     double const deflection =
-                        rotation_energy == 0
+                        electron_energy == 0
                             ? 2 * angle_draw
                             : differential_scattering_processes[rotation_process].sampleDeflection(
                                   E_coll, angle_draw);
@@ -1691,7 +1685,7 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
                         ? rotation.sample(rotational_interpolation,
                                           BackgroundMCCUtils::uniformDouble(engine),
                                           BackgroundMCCUtils::uniformDouble(engine))
-                        : spectator.sample(rotation_energy, cosine,
+                        : spectator.sample(electron_energy, cosine,
                                            BackgroundMCCUtils::uniformDouble(engine),
                                            BackgroundMCCUtils::uniformDouble(engine),
                                            BackgroundMCCUtils::uniformDouble(engine), deflection);
