@@ -1413,7 +1413,7 @@ BackgroundMCCCollision::doBackgroundCollisionsWithinTileImpl (
             // NVCC requires first capture outside a discarded constexpr branch.
             amrex::ignore_unused(GetPosition, n_a_func, T_a_func, t,
                 background_density_is_constant, background_temperature_is_constant,
-                differential_scattering_processes);
+                differential_scattering_processes, spectator);
 #ifndef AMREX_USE_GPU
             if (product_events != nullptr)
             {
