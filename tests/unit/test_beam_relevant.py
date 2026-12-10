@@ -48,6 +48,8 @@ def test_beam_relevant_covariance(empty):
             upper_bound=[0.01, 0.01],
             lower_boundary_conditions=["none", "periodic"],
             upper_boundary_conditions=["none", "periodic"],
+            lower_boundary_conditions_particles=["none", "periodic"],
+            upper_boundary_conditions_particles=["absorbing", "periodic"],
             n_azimuthal_modes=1,
             warpx_max_grid_size=8,
         )
