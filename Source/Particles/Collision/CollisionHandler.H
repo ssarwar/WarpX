@@ -49,8 +49,6 @@ private:
     };
     amrex::Vector<CollisionStep> m_schedule;
 
-    bool m_use_global_debye_length = false;
-
 };
 
 #endif // WARPX_PARTICLES_COLLISION_COLLISIONHANDLER_H_
