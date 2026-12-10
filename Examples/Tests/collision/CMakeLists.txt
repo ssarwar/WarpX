@@ -82,6 +82,19 @@ add_warpx_test(
     OFF OFF OFF
 )
 
+if(WarpX_COMPUTE STREQUAL "OMP")
+    add_warpx_test(
+        test_rz_rigid_source_untiled_picmi RZ 1
+        "inputs_test_rz_rigid_source_picmi.py --solver Yee --subcycles 2 --untiled"
+        OFF OFF OFF
+    )
+    add_warpx_test(
+        test_rz_immobile_proton_untiled_picmi RZ 1
+        "inputs_test_rz_immobile_products_picmi.py --kind proton --untiled"
+        OFF OFF OFF
+    )
+endif()
+
 foreach(solver IN ITEMS Yee semi_implicit_em semi_implicit_mm)
     add_warpx_test(
         test_1d_background_mcc_start_subcycle_${solver}_picmi 1 2

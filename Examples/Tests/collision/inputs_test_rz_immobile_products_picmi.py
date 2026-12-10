@@ -21,7 +21,9 @@ parser.add_argument(
 )
 parser.add_argument("--walls", action="store_true")
 parser.add_argument("--restart")
-parser.add_argument("--small-tiles", action="store_true")
+tiling = parser.add_mutually_exclusive_group()
+tiling.add_argument("--small-tiles", action="store_true")
+tiling.add_argument("--untiled", action="store_true")
 parser.add_argument("--empty-rank", action="store_true")
 parser.add_argument("--max-grid-size", type=int, default=16)
 parser.add_argument("--cells-z", type=int, default=32)
@@ -171,9 +173,8 @@ sim.initialize_inputs()
 if args.solver_charge and args.filter and args.solver != "PSATD":
     # RZ FDTD supports only axial real-space filtering; PSATD filters in k-space.
     warpx.filter_npass_each_dir = [0, 1]
-if args.small_tiles:
-    # Neighboring OpenMP tiles scatter into shared nodes of the same FAB.
-    warpx.get_bucket("particles").do_tiling = True
+if args.small_tiles or args.untiled:
+    warpx.get_bucket("particles").do_tiling = args.small_tiles
     warpx.get_bucket("particles").tile_size = [4, 4]
 if args.restart:
     amr.restart = args.restart

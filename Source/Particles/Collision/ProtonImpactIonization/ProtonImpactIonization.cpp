@@ -363,7 +363,7 @@ ProtonImpactIonizationCollision::doCollisions (amrex::Real const cur_time, amrex
     auto const finest_level = projectile.finestLevel();
     for (int lev = 0; lev <= finest_level; ++lev) {
         amrex::MFItInfo info;
-        if (amrex::Gpu::notInLaunchRegion()) {
+        if (projectile.do_tiling && amrex::Gpu::notInLaunchRegion()) {
             info.EnableTiling(WarpXParticleContainer::tile_size);
         }
 

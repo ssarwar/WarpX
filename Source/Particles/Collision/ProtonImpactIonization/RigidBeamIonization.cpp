@@ -142,7 +142,7 @@ ProtonImpactIonizationCollision::ProduceFromFluid (amrex::Real cur_time, amrex::
     auto& budget = *warpx.m_fields.get(m_budget_field_name, 0);
     auto& counter = *warpx.m_fields.get(m_counter_field_name, 0);
     amrex::MFItInfo info;
-    if (amrex::Gpu::notInLaunchRegion()) {
+    if (electron.do_tiling && amrex::Gpu::notInLaunchRegion()) {
         info.EnableTiling(WarpXParticleContainer::tile_size);
     }
     for (amrex::MFIter mfi = electron.MakeMFIter(0, info); mfi.isValid(); ++mfi) {

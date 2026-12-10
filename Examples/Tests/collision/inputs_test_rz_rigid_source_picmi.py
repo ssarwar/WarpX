@@ -30,6 +30,7 @@ parser.add_argument("--openpmd", action="store_true")
 parser.add_argument("--subcycles", type=int, default=1)
 parser.add_argument("--alpha", action="store_true")
 parser.add_argument("--load-balance", action="store_true")
+parser.add_argument("--untiled", action="store_true")
 parser.add_argument("--max-grid-size", type=int, default=16)
 parser.add_argument("--cells-z", type=int, default=64)
 parser.add_argument("--bad-density", action="store_true")
@@ -206,6 +207,9 @@ if args.openpmd:
         )
     )
 sim.initialize_inputs()
+if args.untiled:
+    warpx.get_bucket("particles").do_tiling = False
+    warpx.get_bucket("particles").tile_size = [4, 4]
 mutation = os.environ.get("WARPX_TEST_RESTART_MUTATION")
 if mutation == "beam":
     beam.fluid.peak_current *= 2
