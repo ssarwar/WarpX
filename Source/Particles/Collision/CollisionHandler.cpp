@@ -188,6 +188,28 @@ void CollisionHandler::AllocData ()
  */
 void CollisionHandler::doCollisions ( int step, amrex::Real cur_time, amrex::Real dt, MultiParticleContainer* mypc)
 {
+#ifdef WARPX_QED
+    // For QED incoherent processes (e.g. Bethe-Heitler, Landau-Lifschitz), the process is mediated by virtual photons.
+    // The virtual photons are newly generated here and participate in the collisions.
+    // Here, the virtual photons are regenerated from scratch, i.e. they are overwritten by new ones at each time step.
+    // This happens on every step, also when no collision is due: diagnostics can output them.
+    if(mypc->nSpecies() > 0) {
+        collision::binarycollision::virtualphotons::GenerateVirtualPhotons(mypc);
+    }
+#endif
+
+    m_schedule.clear();
+    bool need_global_debye_length = false;
+    for (int i = 0; i < static_cast<int>(allcollisions.size()); ++i) {
+        auto const& collision = allcollisions[i];
+        if (!collision->is_due(step)) { continue; }
+
+        bool const subcycling =
+            collision->get_collision_stepping_mode() == CollisionSteppingMode::Subcycle;
+        m_schedule.push_back({i, 0, subcycling ? collision->get_ndt() : 1});
+        need_global_debye_length = need_global_debye_length || collision->uses_global_debye_length();
+    }
+    if (m_schedule.empty()) { return; }
 
 #if defined(WARPX_DIM_RZ) || defined(WARPX_DIM_RCYLINDER) || defined(WARPX_DIM_RSPHERE)
     /* In RZ and RCYLINDER geometry, macroparticles can collide with other macroparticles
@@ -202,21 +224,6 @@ void CollisionHandler::doCollisions ( int step, amrex::Real cur_time, amrex::Rea
     mypc->TransformMomentumToCurvilinear(/*forward*/true);
 #endif
 
-#ifdef WARPX_QED
-    // For QED incoherent processes (e.g. Bethe-Heitler, Landau-Lifschitz), the process is mediated by virtual photons.
-    // The virtual photons are newly generated here and participate in the collisions.
-    // Here, the virtual photons are regenerated from scratch, i.e. they are overwritten by new ones at each time step.
-    if(mypc->nSpecies() > 0) {
-        collision::binarycollision::virtualphotons::GenerateVirtualPhotons(mypc);
-    }
-#endif
-
-    const bool need_global_debye_length = std::any_of(
-        allcollisions.begin(), allcollisions.end(),
-        [](auto const& collision) {
-            return collision->uses_global_debye_length();
-        });
-
     if (need_global_debye_length) {
         // This will calculate the temperature, Vbar, and particle number that are needed by
         // the various collision algorithms
@@ -225,20 +232,6 @@ void CollisionHandler::doCollisions ( int step, amrex::Real cur_time, amrex::Rea
 
     bool const after_push = WarpX::GetInstance().evolve_scheme != EvolveScheme::Explicit;
     auto const start_time = after_push ? cur_time-dt : cur_time;
-    m_schedule.clear();
-    for (int i = 0; i < static_cast<int>(allcollisions.size()); ++i) {
-        auto const& collision = allcollisions[i];
-        // Skip collisions before their start step
-        const int start_step = collision->get_start_step();
-        if (step < start_step) { continue; }
-
-        const int ndt = collision->get_ndt();
-        if (collision->get_collision_stepping_mode() == CollisionSteppingMode::Subcycle) {
-            m_schedule.push_back({i, 0, ndt});
-        } else if ((step - start_step) % ndt == 0) {
-            m_schedule.push_back({i, 0, 1});
-        }
-    }
 
     // Interleave coupled operators at their substep endpoints. Advancing every
     // substep of one gas before the next retains a full-PIC-step splitting error.
