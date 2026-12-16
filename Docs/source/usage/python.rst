@@ -215,6 +215,9 @@ Any of them is passed as :py:data:`~picmistandard.PICMI_AnyDistribution` to ``Sp
 .. autopydantic_model:: pywarpx.picmi.AnalyticDistribution
     :inherited-members: BaseModel
 
+For a worked example of surface injection with either flux distribution, see
+:ref:`usage-picmi-gaussian-flux`.
+
 .. autopydantic_model:: pywarpx.picmi.UniformFluxDistribution
     :inherited-members: BaseModel
 
@@ -257,6 +260,67 @@ For complete N2/O2 production process dictionaries, see
 
 .. autopydantic_model:: pywarpx.picmi.FieldIonization
     :inherited-members: BaseModel
+
+.. _usage-picmi-gaussian-flux:
+
+Gaussian flux injection
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``gaussian_flux_momentum_distribution=True`` with
+:py:class:`~pywarpx.picmi.UniformFluxDistribution` or
+:py:class:`~pywarpx.picmi.AnalyticFluxDistribution` to sample particles crossing a surface.
+The tangential components follow ordinary Gaussians.
+WarpX weights the Gaussian along the surface normal by the outgoing normal momentum.
+This favors faster particles, so the mean of the emitted particles generally differs
+from the center of the input Gaussian.
+
+This source emits electrons through the plane :math:`z=0.125\,\mathrm{m}` in the positive
+:math:`z` direction. The flux is in :math:`\mathrm{m}^{-2}\,\mathrm{s}^{-1}`.
+The Gaussian center and standard deviation are proper velocities
+:math:`\gamma v_i` in :math:`\mathrm{m}\,\mathrm{s}^{-1}`.
+
+.. code-block:: python
+
+    from pywarpx import picmi
+
+    source = picmi.AnalyticFluxDistribution(
+        flux=1.0e16,
+        surface_flux_position=0.125,
+        flux_normal_axis="z",
+        flux_direction=1,
+        gaussian_flux_momentum_distribution=True,
+        momentum_expressions=[None, None, "2*u0"],
+        momentum_spread_expressions=[None, None, "1.e5"],
+        u0=1.0e6,
+    )
+    electrons = picmi.Species(
+        name="electrons", particle_type="electron", initial_distribution=source
+    )
+    layout = picmi.PseudoRandomLayout(n_macroparticles_per_cell=1)
+
+Register the source with ``sim.add_species(electrons, layout=layout)`` on a grid
+that contains the plane. Here the Gaussian center is :math:`2.0\times10^6` m/s
+and the width is :math:`10^5` m/s. The expected mean normal proper velocity
+after weighting is approximately :math:`2.005\times10^6` m/s.
+The same source can be specified by replacing the two expression arguments and
+``u0`` with ``directed_velocity=[0, 0, 2.0e6]`` and ``rms_velocity=[0, 0, 1.0e5]``.
+
+WarpX resolves the three components in :math:`x, y, z` order.
+
+* Each ``None`` in ``momentum_expressions`` uses the corresponding component of
+  ``directed_velocity``. A zero spread preserves the specified drift.
+* If all entries of ``momentum_spread_expressions`` are ``None``, WarpX uses
+  ``rms_velocity``. Once any spread expression is supplied, the remaining
+  ``None`` entries mean zero spread on those axes.
+
+.. important::
+
+   The ``gaussianflux`` sampler reads all six momentum parameters once at initialization.
+   Expressions may use numbers and named constants. A reference to a particle coordinate
+   (``x``, ``y`` or ``z``) in a mean or spread raises ``ValueError`` during input generation.
+   The ``flux`` expression of an analytic source can still vary with position and time.
+   Setting ``gaussian_flux_momentum_distribution=False`` permits spatial momentum
+   expressions and changes the distribution by removing the normal flux weighting.
 
 Laser Pulses
 ------------

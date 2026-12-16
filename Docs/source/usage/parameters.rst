@@ -2018,14 +2018,28 @@ Particle initialization
       ``<species_name>.uy_th`` and ``<species_name>.uz_th``.
       These 6 parameters are all ``0.`` by default.
 
-    * ``gaussianflux``: Gaussian momentum flux distribution, which is Gaussian in the plane and v*Gaussian normal to the plane.
-      It can only be used when ``injection_style = NFluxPerCell``.
-      This can be controlled with the additional arguments to specify the plane's orientation, ``<species_name>.flux_normal_axis`` and
-      ``<species_name>.flux_direction``, for the average momenta along each direction
-      ``<species_name>.ux_m``, ``<species_name>.uy_m`` and ``<species_name>.uz_m``, as
-      well as standard deviations along each direction ``<species_name>.ux_th``,
-      ``<species_name>.uy_th`` and ``<species_name>.uz_th``.
-      ``ux_m``, ``uy_m``, ``uz_m``, ``ux_th``, ``uy_th`` and ``uz_th`` are all ``0.`` by default.
+    * ``gaussianflux`` samples a Gaussian momentum distribution for particles crossing a surface.
+      It requires :pp:param:`<species_name>.injection_style = NFluxPerCell`.
+      For a plane, ``<species_name>.flux_normal_axis`` chooses the normal component and
+      ``<species_name>.flux_direction`` sets the emission direction.
+      For an embedded boundary, the local normal uses the ``z`` parameters.
+
+      Specify the Gaussian centers with ``<species_name>.ux_m``, ``<species_name>.uy_m`` and
+      ``<species_name>.uz_m``, and the standard deviations with ``<species_name>.ux_th``,
+      ``<species_name>.uy_th`` and ``<species_name>.uz_th``. All six values default to zero
+      and use normalized momentum :math:`u_i=p_i/(mc)`.
+      WarpX evaluates scalar expressions for these parameters once at initialization.
+
+      The tangential components are Gaussian. For a positive normal width :math:`\sigma`
+      and Gaussian center :math:`\mu`, the outgoing normal component :math:`u>0` has density
+
+      .. math::
+
+         f(u) \propto u\,\exp\!\left[-\frac{(u-\mu)^2}{2\sigma^2}\right].
+
+      The factor :math:`u` shifts the sampled mean away from :math:`\mu`.
+      At zero width the sampler uses the specified center directly before applying the emission direction.
+      The :ref:`PICMI example <usage-picmi-gaussian-flux>` shows how to specify the same parameters in m/s.
 
     * ``maxwellian``: Maxwellian momentum distribution. The mean normalized momentum (bulk drift) and the standard deviation (thermal spread) of each
       momentum component can be specified independently. They can be given either as constants or as functions of position.

@@ -871,9 +871,38 @@ class DensityDistributionBase(object):
         if getattr(self, "fill_in", None):
             species.add_new_group_attr(source_name, "do_continuous_injection", 1)
 
-        if hasattr(self, "momentum_spread_expressions") and np.any(
-            np.not_equal(self.momentum_spread_expressions, None)
-        ):
+        # FluxDistributionBase selects gaussianflux after this shared setup.
+        # Its sampler needs the scalar u*_m and u*_th inputs even when PICMI
+        # supplies expressions. The per-particle parser keys would go unused.
+        gaussian_flux = getattr(self, "gaussian_flux_momentum_distribution", False)
+        means = getattr(self, "momentum_expressions", [])
+        spreads = getattr(self, "momentum_spread_expressions", [])
+        has_mean = any(expr is not None for expr in means)
+        has_spread = any(expr is not None for expr in spreads)
+        if gaussian_flux and (has_mean or has_spread):
+            # The scalar parser has no particle coordinates at initialization.
+            # Match whole symbols so names such as x_scale remain valid.
+            if any(
+                expr is not None and re.search(r"\b[xyz]\b", expr)
+                for expr in means + spreads
+            ):
+                raise ValueError(
+                    "WarpX does not support position-dependent momentum_expressions or "
+                    "momentum_spread_expressions with gaussian_flux_momentum_distribution=True"
+                )
+            self.setup_parse_momentum_functions(
+                species, source_name, means, self.directed_velocity, "u{dir}_m"
+            )
+            # A partial spread vector sets unspecified components to zero.
+            # A mean expression alone leaves the supplied rms_velocity intact.
+            self.setup_parse_momentum_functions(
+                species,
+                source_name,
+                spreads,
+                [0.0] * 3 if has_spread else self.rms_velocity,
+                "u{dir}_th",
+            )
+        elif has_spread:
             species.add_new_group_attr(
                 source_name, "momentum_distribution_type", "maxwellian"
             )
@@ -899,9 +928,7 @@ class DensityDistributionBase(object):
                 [0.0, 0.0, 0.0],
                 "u{dir}_std_function(x,y,z)",
             )
-        elif hasattr(self, "momentum_expressions") and np.any(
-            np.not_equal(self.momentum_expressions, None)
-        ):
+        elif has_mean:
             species.add_new_group_attr(
                 source_name, "momentum_distribution_type", "parse_momentum_function"
             )
@@ -912,7 +939,9 @@ class DensityDistributionBase(object):
                 self.directed_velocity,
                 "momentum_function_u{dir}(x,y,z)",
             )
-        elif np.any(np.not_equal(self.rms_velocity, 0.0)):
+        elif gaussian_flux or np.any(np.not_equal(self.rms_velocity, 0.0)):
+            # At zero spread gaussianflux still reads the drift from u*_m.
+            # The constant distribution below writes ux, uy and uz instead.
             species.add_new_group_attr(
                 source_name, "momentum_distribution_type", "gaussian"
             )
@@ -956,12 +985,17 @@ class DensityDistributionBase(object):
     def setup_parse_momentum_functions(
         self, species, source_name, expressions, defaults, attr_pattern
     ):
-        """Write per-component momentum parser expressions (divided by c) to the species.
+        """Write PICMI proper velocities in m/s as WarpX momenta normalized by mc.
 
-        ``attr_pattern`` is a format string with a ``{dir}`` placeholder for the
-        component, e.g. ``"momentum_function_u{dir}(x,y,z)"`` for the
-        ``parse_momentum_function`` distribution or ``"u{dir}_mean_function(x,y,z)"``
-        and ``"u{dir}_std_function(x,y,z)"`` for the ``maxwellian`` distribution.
+        For each axis, use the supplied expression or the corresponding value
+        in ``defaults`` when the expression is ``None``. Resolve named constants
+        in the source's namespace before dividing the whole expression by c.
+
+        The ``{dir}`` placeholder in ``attr_pattern`` expands to x, y or z.
+        The ``gaussianflux`` reader evaluates ``u{dir}_m`` and ``u{dir}_th``
+        once at initialization. The ``parse_momentum_function`` and ``maxwellian``
+        readers evaluate functions such as ``momentum_function_u{dir}(x,y,z)``
+        and ``u{dir}_std_function(x,y,z)`` at each particle's position.
         """
         for sdir, idir in zip(["x", "y", "z"], [0, 1, 2]):
             if expressions[idir] is not None:
