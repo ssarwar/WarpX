@@ -1135,15 +1135,17 @@ BackgroundMCCCollision::doCollisions (
         for (int lev = 0; lev <= finest_level; ++lev)
         {
             auto* cost = WarpX::getCosts(lev);
+            // Keep the iterator ordered after earlier GPU work without a host
+            // wait at loop exit. Set up the region before entering OpenMP.
+            [[maybe_unused]] amrex::Gpu::StreamOrderedRegion const ordered_streams;
 #ifdef _OPENMP
 #pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
 #endif
             {
                 amrex::MFItInfo info;
-                // ParallelForRNG waits for each tile's kernel to protect its
-                // random-state pool. The iterator's additional exit fences
-                // are redundant here. Preserve its entry synchronization.
-                info.DisableDeviceSyncPost();
+                // ParallelForRNG waits for each tile to release the shared RNG
+                // state, so switching streams cannot overlap these kernels.
+                info.SetNumStreams(1);
                 for (WarpXParIter pti(species1, lev, info); pti.isValid(); ++pti)
                 {
                     if (cost && WarpX::load_balance_costs_update_algo ==
