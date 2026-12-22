@@ -5982,9 +5982,11 @@ class ParticleBoundaryScrapingDiagnostic(
     )
 
     format: str = Field(default="openpmd", description="Diagnostic file format")
-    openpmd_backend: Literal["bp5", "bp4", "h5", "sst", "ssc", "json", None] = Field(
-        default=None,
-        description="openPMD backend file format: 'bp5', 'bp4', 'h5', or 'json'. By default, the first available backend in this order is used.",
+    openpmd_backend: Literal["bp", "bp5", "bp4", "h5", "sst", "ssc", "json", None] = (
+        Field(
+            default=None,
+            description="The openPMD backend for scraped particles. Use 'bp' for generic ADIOS2 output or 'bp4' or 'bp5' for a specific version. Other choices are 'h5', 'sst', 'ssc' and 'json'. Leave unset to use the build default.",
+        )
     )
     openpmd_encoding: Literal["v", "f", "g", None] = Field(
         default=None,
