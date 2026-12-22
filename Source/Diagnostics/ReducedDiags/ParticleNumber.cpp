@@ -99,11 +99,8 @@ ParticleNumber::ParticleNumber (const std::string& rd_name, bool charge)
 // end constructor
 
 // function that computes total number of macroparticles and physical particles
-void ParticleNumber::ComputeDiags (int step)
+void ParticleNumber::ComputeDiags (int /*step*/)
 {
-    // Judge if the diags should be done
-    if (!m_intervals.contains(step+1)) { return; }
-
     // get MultiParticleContainer class object
     auto& warpx = WarpX::GetInstance();
     const auto & mypc = warpx.GetPartContainer();

@@ -67,6 +67,9 @@ public:
      * InitData. */
     void ReadCheckpointData (std::string const& dir) final;
 
+    /** The fields are integrated over time if requested by the user */
+    [[nodiscard]] bool IsTimeIntegral () const final { return m_field_probe_integrate; }
+
     /*
      * Define constants used throughout FieldProbe
      */
